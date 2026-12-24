@@ -1,0 +1,1272 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>壁面時計（沼田町・日本語 / English / 理科室）</title>
+  <style>
+    :root {
+      --bg-color: #000000;
+      --time-color: #ffffff;
+      --meta-color: #d4d4d4;
+      --forecast-color: #c8c8c8;
+      --seg-off: #262626;
+      --seg-15: #4da3ff;
+      --seg-30: #38d996;
+      --seg-45: #ffb020;
+      --seg-60: #ff6b6b;
+      --notice-bg: #5c1d00;
+      --notice-border: #ff9e2c;
+      --notice-text: #fff3d6;
+      --notice-height: 0px;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html,
+    body {
+      width: 100%;
+      height: 100%;
+      background-color: var(--bg-color);
+      color: var(--time-color);
+      overflow: hidden;
+      user-select: none;
+      -webkit-user-select: none;
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP", "Segoe UI", sans-serif;
+    }
+
+    /* 上部：緊急・手動お知らせバナー */
+    #manual-notice {
+      display: none;
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 40;
+      background-color: var(--notice-bg);
+      color: var(--notice-text);
+      border-bottom: 3px solid var(--notice-border);
+      padding: 0.7vh 2vw;
+      text-align: center;
+      font-size: clamp(16px, 2.2vw, 34px);
+      font-weight: 700;
+      letter-spacing: 0.03em;
+    }
+
+    #manual-notice.is-active {
+      display: block;
+    }
+
+    /* メイン壁面時計レイアウト（100vw x 100dvh・スクロールなし） */
+    .clock-container {
+      position: relative;
+      z-index: 1;
+      width: 100vw;
+      height: 100dvh;
+      display: grid;
+      grid-template-rows: auto 1fr auto;
+      align-items: center;
+      justify-items: center;
+      padding: calc(2vh + var(--notice-height)) 2.5vw 2vh;
+      gap: 1.2vh;
+      transition: padding-top 0.15s ease;
+    }
+
+    .top-meta {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-evenly;
+      gap: clamp(12px, 2vw, 36px);
+      color: var(--meta-color);
+      font-size: clamp(20px, 3.6vw, 66px);
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      line-height: 1.15;
+      flex-wrap: wrap;
+      text-align: center;
+    }
+
+    #date {
+      white-space: nowrap;
+    }
+
+    #weather-now {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35em;
+      color: #ffffff;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+
+    .hi-lo {
+      font-size: 0.76em;
+      color: #b8b8b8;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* 天気アイコンSVGの共通サイズ */
+    .wx-icon-wrap {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 1.28em;
+      height: 1.28em;
+      vertical-align: middle;
+      flex-shrink: 0;
+    }
+
+    .wx-icon-wrap svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+      overflow: visible;
+    }
+
+    /* 中央：特大デジタル時刻 */
+    #time {
+      display: block;
+      font-size: clamp(64px, 22vw, 320px);
+      font-weight: 700;
+      color: var(--time-color);
+      line-height: 1.0;
+      letter-spacing: -0.02em;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+      text-align: center;
+    }
+
+    /* 下段：15秒経過バー＋明日予報 */
+    .bottom-area {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 1.4vh;
+    }
+
+    .quarter-bar {
+      width: min(74vw, 760px);
+      height: clamp(10px, 1.7vh, 22px);
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+    }
+
+    .quarter-seg {
+      border-radius: 999px;
+      background-color: var(--seg-off);
+      opacity: 1;
+      transition: background-color 0.2s ease, opacity 0.08s ease;
+    }
+
+    .quarter-seg.active-1 { background-color: var(--seg-15); }
+    .quarter-seg.active-2 { background-color: var(--seg-30); }
+    .quarter-seg.active-3 { background-color: var(--seg-45); }
+    .quarter-seg.active-4 { background-color: var(--seg-60); }
+
+    .quarter-seg.is-blink {
+      opacity: 0.22;
+    }
+
+    .forecast-row {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: clamp(12px, 2vw, 36px);
+      color: var(--forecast-color);
+      font-size: clamp(18px, 3.1vw, 56px);
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      line-height: 1.15;
+      font-variant-numeric: tabular-nums;
+      flex-wrap: wrap;
+      text-align: center;
+    }
+
+    .forecast-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35em;
+      white-space: nowrap;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+
+    .stale-note {
+      font-size: 0.56em;
+      color: #ffb020;
+    }
+
+    .stale-note.is-old {
+      color: #ff6b6b;
+    }
+
+    /* 画面右下のコンパクトなコントロールバー */
+    .control-bar {
+      position: fixed;
+      right: 14px;
+      bottom: 14px;
+      z-index: 50;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      padding: 6px 8px;
+      border-radius: 12px;
+      background: rgba(20, 20, 24, 0.9);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      opacity: 0.96;
+      transition: opacity 0.35s ease;
+    }
+
+    .control-bar.is-idle {
+      opacity: 0.15;
+    }
+
+    .control-bar:hover,
+    .control-bar:focus-within {
+      opacity: 1;
+    }
+
+    .control-bar.is-hidden {
+      display: none;
+    }
+
+    .mode-group {
+      display: inline-flex;
+      background: rgba(255, 255, 255, 0.08);
+      border-radius: 8px;
+      padding: 2px;
+      gap: 2px;
+    }
+
+    .ctrl-btn {
+      appearance: none;
+      border: none;
+      background: transparent;
+      color: #d4d4d8;
+      font-size: 12px;
+      font-weight: 700;
+      padding: 6px 10px;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: background-color 0.15s ease, color 0.15s ease;
+      white-space: nowrap;
+    }
+
+    .ctrl-btn:hover {
+      background: rgba(255, 255, 255, 0.14);
+      color: #ffffff;
+    }
+
+    .ctrl-btn.is-active {
+      background: #2563eb;
+      color: #ffffff;
+    }
+
+    .ctrl-btn-secondary {
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      background: rgba(255, 255, 255, 0.08);
+      color: #f4f4f5;
+    }
+
+    .ctrl-btn-secondary.is-hidden {
+      display: none;
+    }
+
+    .ctrl-select {
+      background: #18181b;
+      color: #f4f4f5;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      border-radius: 8px;
+      padding: 6px 8px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    /* 理科室モード専用：8種類の日本式天気記号一覧ポップオーバー */
+    .legend-popover {
+      display: none;
+      position: fixed;
+      right: 14px;
+      bottom: 64px;
+      z-index: 60;
+      width: min(92vw, 430px);
+      background: rgba(18, 18, 22, 0.96);
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      border-radius: 14px;
+      padding: 14px;
+      color: #f4f4f5;
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.75);
+    }
+
+    .legend-popover.is-open {
+      display: block;
+    }
+
+    .legend-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+      font-size: 14px;
+      font-weight: 700;
+    }
+
+    .legend-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+    }
+
+    .legend-card {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 4px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .legend-card .wx-icon-wrap {
+      width: 44px;
+      height: 44px;
+    }
+  </style>
+</head>
+<body>
+  <!-- 上部緊急・手動お知らせバナー -->
+  <div id="manual-notice" role="alert" aria-live="polite"></div>
+
+  <!-- 壁面時計本体 -->
+  <main class="clock-container" aria-label="壁面時計">
+    <div class="top-meta">
+      <div id="date">--年--月--日 (-)</div>
+      <div id="weather-now">
+        <span id="weather-place">沼田町</span>
+        <span id="weather-mark" class="wx-icon-wrap" aria-hidden="true"></span>
+        <span id="weather-temp">--.-℃</span>
+        <span id="weather-hilo" class="hi-lo">(今日 最高 --℃ / 最低 --℃)</span>
+      </div>
+    </div>
+
+    <div id="time">--:--</div>
+
+    <div class="bottom-area">
+      <div class="quarter-bar" aria-label="15秒ごとの経過バー">
+        <div class="quarter-seg" id="seg-0"></div>
+        <div class="quarter-seg" id="seg-1"></div>
+        <div class="quarter-seg" id="seg-2"></div>
+        <div class="quarter-seg" id="seg-3"></div>
+      </div>
+      <div id="forecast-row" class="forecast-row">
+        <span id="forecast-item" class="forecast-item">--</span>
+      </div>
+    </div>
+  </main>
+
+  <!-- 理科室モード用：日本式天気記号一覧ポップオーバー -->
+  <aside id="legend-popover" class="legend-popover" aria-label="日本式天気記号一覧">
+    <div class="legend-header">
+      <span>中学校理科 天気記号（8種類）</span>
+      <button id="legend-close-btn" class="ctrl-btn ctrl-btn-secondary" type="button">閉じる</button>
+    </div>
+    <div id="legend-grid" class="legend-grid"></div>
+  </aside>
+
+  <!-- 画面右下のコンパクトなコントロールバー -->
+  <div id="control-bar" class="control-bar" aria-label="表示モード切替">
+    <div class="mode-group" role="group" aria-label="表示モード">
+      <button id="btn-mode-jp" class="ctrl-btn" type="button" data-mode="jp">日本語</button>
+      <button id="btn-mode-en" class="ctrl-btn" type="button" data-mode="en">English</button>
+      <button id="btn-mode-science" class="ctrl-btn" type="button" data-mode="science">理科室</button>
+    </div>
+
+    <select id="weather-test-select" class="ctrl-select" aria-label="天気プレビュー">
+      <option value="live">天気プレビュー: 実際の天気</option>
+      <option value="0">快晴</option>
+      <option value="2">晴れ</option>
+      <option value="3">くもり</option>
+      <option value="45">きり</option>
+      <option value="51">きり雨</option>
+      <option value="61">雨</option>
+      <option value="71">雪 (Snow)</option>
+      <option value="95">雷</option>
+    </select>
+
+    <button id="legend-toggle-btn" class="ctrl-btn ctrl-btn-secondary is-hidden" type="button">
+      記号一覧
+    </button>
+  </div>
+
+  <script>
+    const MANUAL_ALERT_TEXT = ""; // 固定通知を出したい場合はここへ記入
+    const WEATHER_REFRESH_MS = 15 * 60 * 1000;
+    const STALE_WARN_MS = 6 * 60 * 60 * 1000;
+    const CACHE_KEY = "numata_wall_clock_weather_3modes_v2";
+    const MODE_STORAGE_KEY = "numata_wall_clock_mode_v2";
+
+    const NUMATA_LAT = 43.8167;
+    const NUMATA_LON = 141.9333;
+
+    const containerEl = document.querySelector(".clock-container");
+    const topMetaEl = document.querySelector(".top-meta");
+    const bottomAreaEl = document.querySelector(".bottom-area");
+    const manualNoticeEl = document.getElementById("manual-notice");
+    const dateEl = document.getElementById("date");
+    const weatherPlaceEl = document.getElementById("weather-place");
+    const weatherMarkEl = document.getElementById("weather-mark");
+    const weatherTempEl = document.getElementById("weather-temp");
+    const weatherHiloEl = document.getElementById("weather-hilo");
+    const forecastItemEl = document.getElementById("forecast-item");
+    const timeEl = document.getElementById("time");
+    const controlBarEl = document.getElementById("control-bar");
+    const weatherTestSelectEl = document.getElementById("weather-test-select");
+    const legendToggleBtn = document.getElementById("legend-toggle-btn");
+    const legendPopoverEl = document.getElementById("legend-popover");
+    const legendCloseBtn = document.getElementById("legend-close-btn");
+    const legendGridEl = document.getElementById("legend-grid");
+
+    const modeButtons = [
+      document.getElementById("btn-mode-jp"),
+      document.getElementById("btn-mode-en"),
+      document.getElementById("btn-mode-science")
+    ];
+
+    const segs = [
+      document.getElementById("seg-0"),
+      document.getElementById("seg-1"),
+      document.getElementById("seg-2"),
+      document.getElementById("seg-3")
+    ];
+
+    let activeMode = "jp"; // "jp" | "en" | "science"
+    let testWmoCode = null; // null = 実データ, number = プレビュー用コード
+    let latestPayload = null;
+    let latestIsStale = false;
+    let lastRenderedMinuteKey = "";
+    let lastRenderedSecond = -1;
+    let fitRafId = 0;
+    let idleTimerId = 0;
+    let svgUidCounter = 0;
+
+    function padZero(num) {
+      return String(num).padStart(2, "0");
+    }
+
+    function getQueryParams() {
+      try {
+        return new URLSearchParams(window.location.search);
+      } catch (_) {
+        return new URLSearchParams();
+      }
+    }
+
+    /**
+     * Asia/Tokyo 基準の YYYY-MM-DD を取得
+     */
+    function getTokyoIsoDate(offsetDays = 0) {
+      const base = new Date(Date.now() + offsetDays * 24 * 60 * 60 * 1000);
+      const parts = new Intl.DateTimeFormat("en-CA", {
+        timeZone: "Asia/Tokyo",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit"
+      }).formatToParts(base);
+      const map = Object.fromEntries(parts.map((p) => [p.type, p.value]));
+      return `${map.year}-${map.month}-${map.day}`;
+    }
+
+    function formatShortDate(isoDateStr) {
+      const parts = String(isoDateStr || "").split("-");
+      if (parts.length !== 3) return isoDateStr || "";
+      return `${Number(parts[1])}/${Number(parts[2])}`;
+    }
+
+    /**
+     * WMO天気コードを8分類（内部種別・日本語名・英語名）に変換
+     */
+    function mapWmoCode(code) {
+      if (code === 0) return { kind: "clear", jp: "快晴", en: "Clear" };
+      if (code === 1 || code === 2) return { kind: "partly", jp: "晴れ", en: "Partly Cloudy" };
+      if (code === 3) return { kind: "cloudy", jp: "くもり", en: "Cloudy" };
+      if (code === 45 || code === 48) return { kind: "fog", jp: "きり", en: "Fog" };
+      if ([51, 53, 55, 56, 57].includes(code)) return { kind: "drizzle", jp: "きり雨", en: "Drizzle" };
+      if ([61, 63, 65, 66, 67, 80, 81, 82].includes(code)) return { kind: "rain", jp: "雨", en: "Rain" };
+      if ([71, 73, 75, 77, 85, 86].includes(code)) return { kind: "snow", jp: "雪", en: "Snow" };
+      if ([95, 96, 99].includes(code)) return { kind: "thunder", jp: "雷", en: "Thunderstorm" };
+      return { kind: "unknown", jp: "不明", en: "Unknown" };
+    }
+
+    /**
+     * 六角形の可愛い雪の結晶（スノーフレーク）を描画するヘルパー
+     * 白い芯＋鮮やかなシアン縁取り＋枝先の丸みあるV字飾り
+     */
+    function appendCuteSnowflake(parent, ns, cx, cy, radius, strokeOuter, strokeInner, withVBranches) {
+      const g = document.createElementNS(ns, "g");
+      g.setAttribute("transform", `translate(${cx} ${cy})`);
+
+      const drawLayer = (stroke, width) => {
+        for (let i = 0; i < 6; i++) {
+          const deg = i * 60;
+          const arm = document.createElementNS(ns, "g");
+          arm.setAttribute("transform", `rotate(${deg})`);
+
+          const mainLine = document.createElementNS(ns, "line");
+          mainLine.setAttribute("x1", "0");
+          mainLine.setAttribute("y1", "0");
+          mainLine.setAttribute("x2", "0");
+          mainLine.setAttribute("y2", String(-radius));
+          mainLine.setAttribute("stroke", stroke);
+          mainLine.setAttribute("stroke-width", String(width));
+          mainLine.setAttribute("stroke-linecap", "round");
+          arm.appendChild(mainLine);
+
+          if (withVBranches) {
+            const bY = -radius * 0.56;
+            const bLen = radius * 0.34;
+            const vPath = document.createElementNS(ns, "path");
+            vPath.setAttribute(
+              "d",
+              `M ${(-bLen * 0.75).toFixed(2)} ${(bY - bLen * 0.65).toFixed(2)} L 0 ${bY.toFixed(2)} L ${(bLen * 0.75).toFixed(2)} ${(bY - bLen * 0.65).toFixed(2)}`
+            );
+            vPath.setAttribute("fill", "none");
+            vPath.setAttribute("stroke", stroke);
+            vPath.setAttribute("stroke-width", String(width * 0.85));
+            vPath.setAttribute("stroke-linecap", "round");
+            vPath.setAttribute("stroke-linejoin", "round");
+            arm.appendChild(vPath);
+          }
+
+          g.appendChild(arm);
+        }
+      };
+
+      // 明るいシアンの縁取り（黒背景でくっきり浮き立たせる）
+      drawLayer("#38bdf8", strokeOuter);
+      // 鮮やかな白の芯
+      drawLayer("#ffffff", strokeInner);
+
+      // 中心の可愛い六角形ハイライト
+      const coreOuter = document.createElementNS(ns, "circle");
+      coreOuter.setAttribute("cx", "0");
+      coreOuter.setAttribute("cy", "0");
+      coreOuter.setAttribute("r", String((radius * 0.24).toFixed(2)));
+      coreOuter.setAttribute("fill", "#bae6fd");
+      g.appendChild(coreOuter);
+
+      const coreInner = document.createElementNS(ns, "circle");
+      coreInner.setAttribute("cx", "0");
+      coreInner.setAttribute("cy", "0");
+      coreInner.setAttribute("r", String((radius * 0.14).toFixed(2)));
+      coreInner.setAttribute("fill", "#ffffff");
+      g.appendChild(coreInner);
+
+      parent.appendChild(g);
+    }
+
+    /**
+     * 可愛らしいポップなフラットSVG天気アイコン（日本語・英語モード共通）
+     */
+    function createCuteWeatherSvg(kind) {
+      const ns = "http://www.w3.org/2000/svg";
+      const svg = document.createElementNS(ns, "svg");
+      svg.setAttribute("viewBox", "0 0 100 100");
+      svg.setAttribute("aria-hidden", "true");
+
+      const uid = ++svgUidCounter;
+      const defs = document.createElementNS(ns, "defs");
+      svg.appendChild(defs);
+
+      const add = (tag, attrs, target = svg) => {
+        const el = document.createElementNS(ns, tag);
+        for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v));
+        target.appendChild(el);
+        return el;
+      };
+
+      const addLinearGrad = (id, stops) => {
+        const grad = add("linearGradient", { id, x1: "0%", y1: "0%", x2: "0%", y2: "100%" }, defs);
+        stops.forEach(([offset, color]) => {
+          add("stop", { offset, "stop-color": color }, grad);
+        });
+      };
+
+      const addFluffyCloud = (fill, scale = 1, dx = 0, dy = 0, stroke = "none") => {
+        const g = add("g", { transform: `translate(${dx} ${dy}) scale(${scale})` });
+        add("circle", { cx: 33, cy: 56, r: 16, fill, stroke, "stroke-width": stroke === "none" ? 0 : 2 }, g);
+        add("circle", { cx: 51, cy: 45, r: 21, fill, stroke, "stroke-width": stroke === "none" ? 0 : 2 }, g);
+        add("circle", { cx: 70, cy: 56, r: 15, fill, stroke, "stroke-width": stroke === "none" ? 0 : 2 }, g);
+        add("rect", { x: 31, y: 50, width: 40, height: 22, rx: 11, fill }, g);
+        // ふんわりハイライト
+        add("ellipse", { cx: 48, cy: 36, rx: 10, ry: 4.5, fill: "#ffffff", opacity: "0.45" }, g);
+      };
+
+      switch (kind) {
+        case "clear": {
+          // 温かみのある丸い太陽と可愛い光線
+          const sunId = `sun-g-${uid}`;
+          addLinearGrad(sunId, [["0%", "#fef08a"], ["55%", "#facc15"], ["100%", "#f59e0b"]]);
+          const rays = [
+            [50, 9, 50, 19], [50, 81, 50, 91], [9, 50, 19, 50], [81, 50, 91, 50],
+            [21, 21, 28, 28], [72, 72, 79, 79], [79, 21, 72, 28], [28, 72, 21, 79]
+          ];
+          rays.forEach(([x1, y1, x2, y2]) => {
+            add("line", { x1, y1, x2, y2, stroke: "#fbbf24", "stroke-width": 8, "stroke-linecap": "round" });
+          });
+          add("circle", { cx: 50, cy: 50, r: 23, fill: `url(#${sunId})` });
+          add("circle", { cx: 43, cy: 42, r: 6.5, fill: "#ffffff", opacity: "0.55" });
+          break;
+        }
+        case "partly": {
+          // 太陽＋ふんわり白い雲
+          const sunId = `psun-g-${uid}`;
+          const cldId = `pcld-g-${uid}`;
+          addLinearGrad(sunId, [["0%", "#fef08a"], ["100%", "#f59e0b"]]);
+          addLinearGrad(cldId, [["0%", "#ffffff"], ["100%", "#dbeafe"]]);
+
+          const rays = [[36, 10, 36, 17], [13, 35, 20, 35], [20, 19, 25, 24], [52, 19, 47, 24]];
+          rays.forEach(([x1, y1, x2, y2]) => {
+            add("line", { x1, y1, x2, y2, stroke: "#fbbf24", "stroke-width": 6, "stroke-linecap": "round" });
+          });
+          add("circle", { cx: 36, cy: 36, r: 16, fill: `url(#${sunId})` });
+          addFluffyCloud(`url(#${cldId})`, 0.92, 9, 12);
+          break;
+        }
+        case "cloudy": {
+          // 重なるふんわり雲
+          const backId = `cback-g-${uid}`;
+          const frontId = `cfront-g-${uid}`;
+          addLinearGrad(backId, [["0%", "#cbd5e1"], ["100%", "#94a3b8"]]);
+          addLinearGrad(frontId, [["0%", "#f8fafc"], ["100%", "#cbd5e1"]]);
+          addFluffyCloud(`url(#${backId})`, 0.78, 18, -2);
+          addFluffyCloud(`url(#${frontId})`, 0.95, -2, 8);
+          break;
+        }
+        case "fog": {
+          // ふんわり雲＋柔らかい水平の霧ライン
+          const cldId = `fcld-g-${uid}`;
+          addLinearGrad(cldId, [["0%", "#f1f5f9"], ["100%", "#cbd5e1"]]);
+          addFluffyCloud(`url(#${cldId})`, 0.85, 7, -10);
+          add("line", { x1: 18, y1: 68, x2: 82, y2: 68, stroke: "#cbd5e1", "stroke-width": 7, "stroke-linecap": "round" });
+          add("line", { x1: 26, y1: 81, x2: 74, y2: 81, stroke: "#94a3b8", "stroke-width": 7, "stroke-linecap": "round" });
+          break;
+        }
+        case "drizzle": {
+          // ふんわり雲＋小さな可愛い水色しずく
+          const cldId = `dcld-g-${uid}`;
+          addLinearGrad(cldId, [["0%", "#f1f5f9"], ["100%", "#bfdbfe"]]);
+          addFluffyCloud(`url(#${cldId})`, 0.86, 7, -10);
+          [
+            [33, 72], [50, 78], [67, 72], [41, 86], [59, 86]
+          ].forEach(([cx, cy]) => {
+            add("circle", { cx, cy, r: 4.5, fill: "#7dd3fc" });
+            add("circle", { cx: cx - 1.2, cy: cy - 1.2, r: 1.5, fill: "#ffffff", opacity: "0.7" });
+          });
+          break;
+        }
+        case "rain": {
+          // 青みがかったふんわり雲＋はっきりした可愛いしずく3つ
+          const cldId = `rcld-g-${uid}`;
+          addLinearGrad(cldId, [["0%", "#e0f2fe"], ["100%", "#93c5fd"]]);
+          addFluffyCloud(`url(#${cldId})`, 0.88, 6, -12);
+          [
+            [31, 66], [50, 71], [69, 66]
+          ].forEach(([x, y]) => {
+            add("path", {
+              d: `M ${x} ${y} C ${x - 7.5} ${y + 10}, ${x - 6.5} ${y + 20}, ${x} ${y + 20} C ${x + 6.5} ${y + 20}, ${x + 7.5} ${y + 10}, ${x} ${y} Z`,
+              fill: "#38bdf8"
+            });
+            add("circle", { cx: x - 2, cy: y + 13, r: 2, fill: "#e0f2fe", opacity: "0.8" });
+          });
+          break;
+        }
+        case "snow": {
+          // ★作り直し：優しいアイスホワイト〜淡い水色のコンパクトな可愛い雲
+          // ＋ 下から周囲に大きな六角形スノーフレーク（V字飾り付き）＋ 左右の小さい結晶＆キラキラ雪粒
+          const snowCldId = `scld-g-${uid}`;
+          addLinearGrad(snowCldId, [["0%", "#ffffff"], ["55%", "#e0f2fe"], ["100%", "#bae6fd"]]);
+
+          // 上部にコンパクトなふんわり雲
+          addFluffyCloud(`url(#${snowCldId})`, 0.72, 14, -14);
+
+          // メインの大きな六角形スノーフレーク（中央下）
+          appendCuteSnowflake(svg, ns, 50, 69, 21, 6.2, 3.0, true);
+
+          // 左・右の小さめ可愛い雪の結晶
+          appendCuteSnowflake(svg, ns, 19, 63, 10, 4.0, 1.9, false);
+          appendCuteSnowflake(svg, ns, 81, 61, 10, 4.0, 1.9, false);
+
+          // キラキラ感のある小さな丸い雪粒
+          [
+            [26, 86, 3.2, "#bae6fd"],
+            [74, 84, 3.4, "#e0f2fe"],
+            [15, 44, 2.6, "#7dd3fc"],
+            [85, 42, 2.8, "#bae6fd"]
+          ].forEach(([cx, cy, r, fill]) => {
+            add("circle", { cx, cy, r, fill });
+            add("circle", { cx: cx - 0.8, cy: cy - 0.8, r: r * 0.4, fill: "#ffffff" });
+          });
+          break;
+        }
+        case "thunder": {
+          // ダークブルーのふんわり雲＋鮮やかな黄色の丸みある稲妻
+          const cldId = `tcld-g-${uid}`;
+          addLinearGrad(cldId, [["0%", "#64748b"], ["100%", "#334155"]]);
+          addFluffyCloud(`url(#${cldId})`, 0.88, 6, -12);
+          add("path", {
+            d: "M 54 52 L 38 73 L 50 73 L 44 93 L 65 67 L 53 67 Z",
+            fill: "#facc15",
+            stroke: "#fef08a",
+            "stroke-width": 2.5,
+            "stroke-linejoin": "round"
+          });
+          break;
+        }
+        default: {
+          add("circle", { cx: 50, cy: 50, r: 34, fill: "none", stroke: "#94a3b8", "stroke-width": 7, "stroke-dasharray": "10 8" });
+          const txt = add("text", {
+            x: 50,
+            y: 53,
+            "text-anchor": "middle",
+            "dominant-baseline": "central",
+            fill: "#e2e8f0",
+            "font-size": 42,
+            "font-weight": 800
+          });
+          txt.textContent = "?";
+          break;
+        }
+      }
+
+      return svg;
+    }
+
+    /**
+     * 日本式（中学校理科）天気記号SVG
+     * 白い円形プレート（#ffffff、わずかな輪郭線）の上に黒（#111111）で正確に描画
+     */
+    function createScienceSymbolSvg(kind) {
+      const ns = "http://www.w3.org/2000/svg";
+      const svg = document.createElementNS(ns, "svg");
+      svg.setAttribute("viewBox", "0 0 100 100");
+      svg.setAttribute("aria-hidden", "true");
+
+      const ink = "#111111";
+      const add = (tag, attrs) => {
+        const el = document.createElementNS(ns, tag);
+        for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v));
+        svg.appendChild(el);
+        return el;
+      };
+
+      // 白い円形プレート（わずかな輪郭線付き）
+      add("circle", { cx: 50, cy: 50, r: 46, fill: "#ffffff", stroke: "#d4d4d8", "stroke-width": 2 });
+
+      switch (kind) {
+        case "clear":
+          // 快晴：白丸（黒枠の円のみ）
+          add("circle", { cx: 50, cy: 50, r: 28, fill: "none", stroke: ink, "stroke-width": 7.5 });
+          break;
+        case "partly":
+          // 晴れ：円の中央に上端から下端までの縦線1本
+          add("circle", { cx: 50, cy: 50, r: 28, fill: "none", stroke: ink, "stroke-width": 7.5 });
+          add("line", { x1: 50, y1: 22, x2: 50, y2: 78, stroke: ink, "stroke-width": 7.5 });
+          break;
+        case "cloudy":
+          // くもり：二重丸
+          add("circle", { cx: 50, cy: 50, r: 28, fill: "none", stroke: ink, "stroke-width": 7 });
+          add("circle", { cx: 50, cy: 50, r: 15, fill: "none", stroke: ink, "stroke-width": 6.5 });
+          break;
+        case "fog":
+          // きり：二重丸の中心を黒丸にし、水平線1本が通る日本式の霧記号
+          add("circle", { cx: 50, cy: 50, r: 28, fill: "none", stroke: ink, "stroke-width": 7 });
+          add("circle", { cx: 50, cy: 50, r: 12, fill: ink });
+          add("line", { x1: 16, y1: 50, x2: 84, y2: 50, stroke: ink, "stroke-width": 7, "stroke-linecap": "round" });
+          break;
+        case "drizzle":
+          // きり雨：白丸の中に小さな3つの黒点（∴）
+          add("circle", { cx: 50, cy: 50, r: 28, fill: "none", stroke: ink, "stroke-width": 7 });
+          add("circle", { cx: 50, cy: 40, r: 4.8, fill: ink });
+          add("circle", { cx: 40, cy: 57, r: 4.8, fill: ink });
+          add("circle", { cx: 60, cy: 57, r: 4.8, fill: ink });
+          break;
+        case "rain":
+          // 雨：塗りつぶした黒丸
+          add("circle", { cx: 50, cy: 50, r: 29, fill: ink });
+          break;
+        case "snow":
+          // 雪：白丸の中に6方向に伸びる均等な3本の交差線（日本式天気記号の雪）
+          add("circle", { cx: 50, cy: 50, r: 28, fill: "none", stroke: ink, "stroke-width": 7 });
+          add("line", { x1: 22, y1: 50, x2: 78, y2: 50, stroke: ink, "stroke-width": 6.5 });
+          add("line", { x1: 36, y1: 26, x2: 64, y2: 74, stroke: ink, "stroke-width": 6.5 });
+          add("line", { x1: 64, y1: 26, x2: 36, y2: 74, stroke: ink, "stroke-width": 6.5 });
+          break;
+        case "thunder":
+          // 雷：上半分が黒塗り・下半分が白の円（日本式天気記号の雷）
+          add("path", { d: "M 22 50 A 28 28 0 0 1 78 50 Z", fill: ink });
+          add("circle", { cx: 50, cy: 50, r: 28, fill: "none", stroke: ink, "stroke-width": 7 });
+          break;
+        default: {
+          add("circle", { cx: 50, cy: 50, r: 28, fill: "none", stroke: ink, "stroke-width": 6, "stroke-dasharray": "9 7" });
+          const txt = add("text", {
+            x: 50,
+            y: 52,
+            "text-anchor": "middle",
+            "dominant-baseline": "central",
+            fill: ink,
+            "font-size": 34,
+            "font-weight": 900
+          });
+          txt.textContent = "?";
+          break;
+        }
+      }
+
+      return svg;
+    }
+
+    function createIconForActiveMode(kind) {
+      return activeMode === "science"
+        ? createScienceSymbolSvg(kind)
+        : createCuteWeatherSvg(kind);
+    }
+
+    /**
+     * 理科室モードの記号一覧ポップオーバーを構築
+     */
+    function buildScienceLegend() {
+      const items = [
+        { kind: "clear", name: "快晴" },
+        { kind: "partly", name: "晴れ" },
+        { kind: "cloudy", name: "くもり" },
+        { kind: "fog", name: "きり" },
+        { kind: "drizzle", name: "きり雨" },
+        { kind: "rain", name: "雨" },
+        { kind: "snow", name: "雪" },
+        { kind: "thunder", name: "雷" }
+      ];
+
+      legendGridEl.replaceChildren();
+      items.forEach((item) => {
+        const card = document.createElement("div");
+        card.className = "legend-card";
+
+        const wrap = document.createElement("span");
+        wrap.className = "wx-icon-wrap";
+        wrap.appendChild(createScienceSymbolSvg(item.kind));
+
+        const label = document.createElement("span");
+        label.textContent = item.name;
+
+        card.appendChild(wrap);
+        card.appendChild(label);
+        legendGridEl.appendChild(card);
+      });
+    }
+
+    /**
+     * お知らせバナーの適用と高さ同期
+     */
+    function getEffectiveNoticeText() {
+      const params = getQueryParams();
+      const fromQuery = params.get("notice");
+      if (fromQuery !== null) return fromQuery.trim();
+      return String(MANUAL_ALERT_TEXT || "").trim();
+    }
+
+    function syncNoticeOffset() {
+      const h = manualNoticeEl.classList.contains("is-active")
+        ? manualNoticeEl.getBoundingClientRect().height
+        : 0;
+      document.documentElement.style.setProperty("--notice-height", `${Math.ceil(h)}px`);
+      scheduleFitTimeFontSize();
+    }
+
+    function applyManualNotice() {
+      const text = getEffectiveNoticeText();
+      if (text) {
+        manualNoticeEl.textContent = text;
+        manualNoticeEl.classList.add("is-active");
+      } else {
+        manualNoticeEl.textContent = "";
+        manualNoticeEl.classList.remove("is-active");
+      }
+      requestAnimationFrame(syncNoticeOffset);
+    }
+
+    /**
+     * コンテナの空き領域いっぱいに HH:MM をフィット（rAFでガタつき防止）
+     */
+    function fitTimeFontSize() {
+      try {
+        const containerRect = containerEl.getBoundingClientRect();
+        const topRect = topMetaEl.getBoundingClientRect();
+        const bottomRect = bottomAreaEl.getBoundingClientRect();
+
+        const availableWidth = Math.max(120, containerRect.width * 0.94);
+        const availableHeight = Math.max(
+          72,
+          containerRect.height - topRect.height - bottomRect.height - 36
+        );
+
+        const probeSize = 200;
+        timeEl.style.fontSize = `${probeSize}px`;
+        const rect = timeEl.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+
+        const scale = Math.min(availableWidth / rect.width, availableHeight / rect.height);
+        timeEl.style.fontSize = `${Math.max(36, Math.floor(probeSize * scale))}px`;
+      } catch (_) {
+        // 描画エラー時は無視
+      }
+    }
+
+    function scheduleFitTimeFontSize() {
+      if (fitRafId) cancelAnimationFrame(fitRafId);
+      fitRafId = requestAnimationFrame(() => {
+        fitRafId = 0;
+        fitTimeFontSize();
+      });
+    }
+
+    function updateQuarterBar(seconds) {
+      const currentIdx = Math.floor(seconds / 15);
+      const classMap = ["active-1", "active-2", "active-3", "active-4"];
+      const shouldBlinkDim = seconds % 2 === 1;
+
+      segs.forEach((seg, idx) => {
+        seg.classList.remove("active-1", "active-2", "active-3", "active-4", "is-blink");
+        if (idx <= currentIdx) seg.classList.add(classMap[idx]);
+        if (idx === currentIdx && shouldBlinkDim) seg.classList.add("is-blink");
+      });
+    }
+
+    function formatDateText(now) {
+      const year = now.getFullYear();
+      const month = now.getMonth();
+      const day = now.getDate();
+
+      if (activeMode === "en") {
+        const weekdaysEn = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+        const monthsEn = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+        return `${weekdaysEn[now.getDay()]}, ${monthsEn[month]} ${day}, ${year}`;
+      }
+
+      const weekdaysJp = ["日", "月", "火", "水", "木", "金", "土"];
+      return `${year}年${month + 1}月${day}日 (${weekdaysJp[now.getDay()]})`;
+    }
+
+    function updateClock(forceRender = false) {
+      try {
+        const now = new Date();
+        const hours = now.getHours();
+        const minutes = now.getMinutes();
+        const seconds = now.getSeconds();
+
+        const minuteKey = `${activeMode}-${now.getFullYear()}-${now.getMonth()}-${now.getDate()}-${hours}:${minutes}`;
+        if (forceRender || minuteKey !== lastRenderedMinuteKey) {
+          dateEl.textContent = formatDateText(now);
+          timeEl.textContent = `${padZero(hours)}:${padZero(minutes)}`;
+          lastRenderedMinuteKey = minuteKey;
+          scheduleFitTimeFontSize();
+        }
+
+        if (forceRender || seconds !== lastRenderedSecond) {
+          updateQuarterBar(seconds);
+          lastRenderedSecond = seconds;
+        }
+      } catch (_) {
+        // 描画エラー時はクラッシュさせない
+      }
+    }
+
+    function formatTemp(value, digits, unit) {
+      if (typeof value !== "number" || Number.isNaN(value)) {
+        return digits === 1 ? `--.-${unit}` : `--${unit}`;
+      }
+      return digits === 1 ? `${value.toFixed(1)}${unit}` : `${Math.round(value)}${unit}`;
+    }
+
+    function renderWeather(payload, isStale) {
+      if (!payload) return;
+      const isEn = activeMode === "en";
+
+      const effectiveCurCode = testWmoCode !== null ? testWmoCode : payload.curCode;
+      const effectiveTomorrowCode = testWmoCode !== null ? testWmoCode : payload.tomorrowCode;
+
+      const curMeta = mapWmoCode(effectiveCurCode);
+      const tMeta = mapWmoCode(effectiveTomorrowCode);
+
+      weatherPlaceEl.textContent = isEn ? "Numata" : "沼田町";
+      weatherMarkEl.replaceChildren(createIconForActiveMode(curMeta.kind));
+      weatherTempEl.textContent = formatTemp(payload.curTemp, 1, isEn ? "°C" : "℃");
+
+      if (isEn) {
+        const todayHi = formatTemp(payload.todayMax, 0, "°");
+        const todayLo = formatTemp(payload.todayMin, 0, "°");
+        weatherHiloEl.textContent = `(Today H ${todayHi} / L ${todayLo})`;
+      } else {
+        const todayHi = formatTemp(payload.todayMax, 0, "℃");
+        const todayLo = formatTemp(payload.todayMin, 0, "℃");
+        weatherHiloEl.textContent = `(今日 最高 ${todayHi} / 最低 ${todayLo})`;
+      }
+
+      const datePart = payload.tomorrowDateText ? ` ${payload.tomorrowDateText}` : "";
+      const iconWrap = document.createElement("span");
+      iconWrap.className = "wx-icon-wrap";
+      iconWrap.setAttribute("aria-hidden", "true");
+      iconWrap.appendChild(createIconForActiveMode(tMeta.kind));
+
+      const nodes = [
+        document.createTextNode(isEn ? `Tomorrow${datePart} ` : `明日${datePart} `),
+        iconWrap
+      ];
+
+      if (isEn) {
+        const tomHi = formatTemp(payload.tomorrowMax, 0, "°");
+        const tomLo = formatTemp(payload.tomorrowMin, 0, "°");
+        nodes.push(document.createTextNode(` ${tMeta.en}  H ${tomHi} / L ${tomLo}`));
+      } else {
+        const tomHi = formatTemp(payload.tomorrowMax, 0, "℃");
+        const tomLo = formatTemp(payload.tomorrowMin, 0, "℃");
+        nodes.push(document.createTextNode(` ${tMeta.jp}  最高 ${tomHi} / 最低 ${tomLo}`));
+      }
+
+      const expectedTomorrowIso = getTokyoIsoDate(1);
+      const isDateExpired = Boolean(payload.tomorrowIsoDate && payload.tomorrowIsoDate < expectedTomorrowIso);
+
+      if (testWmoCode === null && isDateExpired) {
+        const expired = document.createElement("span");
+        expired.className = "stale-note is-old";
+        expired.textContent = isEn ? " (forecast expired)" : " (予報期限切れ)";
+        nodes.push(expired);
+      } else if (testWmoCode === null && isStale && payload.fetchedAt) {
+        const ageMs = Date.now() - payload.fetchedAt;
+        const d = new Date(payload.fetchedAt);
+        const stamp = `${padZero(d.getHours())}:${padZero(d.getMinutes())}`;
+        const note = document.createElement("span");
+        note.className = ageMs > STALE_WARN_MS ? "stale-note is-old" : "stale-note";
+        note.textContent = isEn ? ` (cached ${stamp})` : ` (キャッシュ ${stamp})`;
+        nodes.push(note);
+      }
+
+      forecastItemEl.replaceChildren(...nodes);
+      scheduleFitTimeFontSize();
+    }
+
+    function loadCachedWeather() {
+      try {
+        const raw = localStorage.getItem(CACHE_KEY);
+        if (!raw) return null;
+        return JSON.parse(raw);
+      } catch (_) {
+        return null;
+      }
+    }
+
+    function saveCachedWeather(payload) {
+      try {
+        localStorage.setItem(CACHE_KEY, JSON.stringify(payload));
+      } catch (_) {
+        // ストレージ制限時は無視
+      }
+    }
+
+    function buildFallbackPayload() {
+      const tomorrowIso = getTokyoIsoDate(1);
+      return {
+        fetchedAt: Date.now(),
+        todayIsoDate: getTokyoIsoDate(0),
+        tomorrowIsoDate: tomorrowIso,
+        curCode: 71,
+        curTemp: -3.2,
+        todayMax: 0,
+        todayMin: -6,
+        tomorrowDateText: formatShortDate(tomorrowIso),
+        tomorrowCode: 71,
+        tomorrowMax: -1,
+        tomorrowMin: -8
+      };
+    }
+
+    async function fetchWeather() {
+      const url =
+        `https://api.open-meteo.com/v1/forecast` +
+        `?latitude=${NUMATA_LAT}&longitude=${NUMATA_LON}` +
+        `&current=temperature_2m,weather_code` +
+        `&daily=weather_code,temperature_2m_max,temperature_2m_min` +
+        `&forecast_days=2&timezone=Asia%2FTokyo`;
+
+      try {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 10000);
+        const res = await fetch(url, { method: "GET", signal: controller.signal });
+        clearTimeout(timer);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
+        const data = await res.json();
+        const daily = data?.daily || {};
+        const times = daily?.time || [];
+
+        const payload = {
+          fetchedAt: Date.now(),
+          todayIsoDate: times[0] || getTokyoIsoDate(0),
+          tomorrowIsoDate: times[1] || getTokyoIsoDate(1),
+          curCode: typeof data?.current?.weather_code === "number" ? data.current.weather_code : -1,
+          curTemp: typeof data?.current?.temperature_2m === "number" ? data.current.temperature_2m : null,
+          todayMax: typeof daily?.temperature_2m_max?.[0] === "number" ? daily.temperature_2m_max[0] : null,
+          todayMin: typeof daily?.temperature_2m_min?.[0] === "number" ? daily.temperature_2m_min[0] : null,
+          tomorrowDateText: times[1] ? formatShortDate(times[1]) : formatShortDate(getTokyoIsoDate(1)),
+          tomorrowCode: typeof daily?.weather_code?.[1] === "number" ? daily.weather_code[1] : -1,
+          tomorrowMax: typeof daily?.temperature_2m_max?.[1] === "number" ? daily.temperature_2m_max[1] : null,
+          tomorrowMin: typeof daily?.temperature_2m_min?.[1] === "number" ? daily.temperature_2m_min[1] : null
+        };
+
+        latestPayload = payload;
+        latestIsStale = false;
+        saveCachedWeather(payload);
+        renderWeather(latestPayload, false);
+      } catch (_) {
+        const cached = loadCachedWeather();
+        if (cached) {
+          latestPayload = cached;
+          latestIsStale = true;
+          renderWeather(latestPayload, true);
+        } else {
+          latestPayload = buildFallbackPayload();
+          latestIsStale = true;
+          renderWeather(latestPayload, true);
+        }
+      }
+    }
+
+    function setMode(nextMode, persist = true) {
+      const valid = ["jp", "en", "science"].includes(nextMode) ? nextMode : "jp";
+      activeMode = valid;
+      document.documentElement.lang = activeMode === "en" ? "en" : "ja";
+
+      modeButtons.forEach((btn) => {
+        btn.classList.toggle("is-active", btn.dataset.mode === activeMode);
+      });
+
+      const isScience = activeMode === "science";
+      legendToggleBtn.classList.toggle("is-hidden", !isScience);
+      if (!isScience) {
+        legendPopoverEl.classList.remove("is-open");
+      }
+
+      if (persist) {
+        try {
+          localStorage.setItem(MODE_STORAGE_KEY, activeMode);
+        } catch (_) {
+          // 無視
+        }
+      }
+
+      updateClock(true);
+      if (latestPayload) {
+        renderWeather(latestPayload, latestIsStale);
+      }
+    }
+
+    function resolveInitialMode() {
+      const params = getQueryParams();
+      const fromQuery = params.get("mode");
+      if (["jp", "en", "science"].includes(fromQuery)) return fromQuery;
+
+      try {
+        const saved = localStorage.getItem(MODE_STORAGE_KEY);
+        if (["jp", "en", "science"].includes(saved)) return saved;
+      } catch (_) {
+        // 無視
+      }
+      return "jp";
+    }
+
+    function resetControlBarIdleTimer() {
+      controlBarEl.classList.remove("is-idle");
+      if (idleTimerId) clearTimeout(idleTimerId);
+      idleTimerId = setTimeout(() => {
+        if (!legendPopoverEl.classList.contains("is-open")) {
+          controlBarEl.classList.add("is-idle");
+        }
+      }, 3000);
+    }
+
+    // イベント登録
+    modeButtons.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        setMode(btn.dataset.mode, true);
+        resetControlBarIdleTimer();
+      });
+    });
+
+    weatherTestSelectEl.addEventListener("change", () => {
+      const val = weatherTestSelectEl.value;
+      testWmoCode = val === "live" ? null : Number(val);
+      if (latestPayload) {
+        renderWeather(latestPayload, latestIsStale);
+      }
+      resetControlBarIdleTimer();
+    });
+
+    legendToggleBtn.addEventListener("click", () => {
+      legendPopoverEl.classList.toggle("is-open");
+      resetControlBarIdleTimer();
+    });
+
+    legendCloseBtn.addEventListener("click", () => {
+      legendPopoverEl.classList.remove("is-open");
+      resetControlBarIdleTimer();
+    });
+
+    window.addEventListener("mousemove", resetControlBarIdleTimer, { passive: true });
+    window.addEventListener("touchstart", resetControlBarIdleTimer, { passive: true });
+    window.addEventListener("resize", syncNoticeOffset);
+    window.addEventListener("online", fetchWeather);
+
+    if (typeof ResizeObserver === "function") {
+      const ro = new ResizeObserver(() => scheduleFitTimeFontSize());
+      ro.observe(containerEl);
+    }
+
+    // 初期化
+    const params = getQueryParams();
+    if (params.get("kiosk") === "1") {
+      controlBarEl.classList.add("is-hidden");
+    }
+
+    buildScienceLegend();
+    applyManualNotice();
+
+    const initialCache = loadCachedWeather();
+    latestPayload = initialCache || buildFallbackPayload();
+    latestIsStale = true;
+
+    setMode(resolveInitialMode(), false);
+    resetControlBarIdleTimer();
+    fetchWeather();
+
+    setInterval(() => updateClock(false), 250);
+    setInterval(fetchWeather, WEATHER_REFRESH_MS);
+  </script>
+</body>
+</html>
